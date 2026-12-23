@@ -315,6 +315,10 @@ impl Scene {
     /// an `PaintHandle` that references that data. The combined transform (geometry + paint)
     /// is applied during encoding.
     fn encode_paint(&mut self, paint: PaintRef<'_>, path_transform: Affine) -> Option<PaintHandle> {
+        assert!(
+            paint.custom.is_none(),
+            "Vello GPU doesn't support custom shader paints"
+        );
         // Note: In vello_cpu, during fine rasterization we apply a 0.5 offset to the location
         // to account for the fact that we want to sample the pixel center instead of the top-left
         // corner. For vello_gpu, we don't need this, because the GPU itself already applies
@@ -331,8 +335,8 @@ impl Scene {
     ///
     /// # Panics
     ///
-    /// Panics if the draw has a mask, or if the paint uses a destructive blend mode or requires a
-    /// disabled feature.
+    /// Panics if the draw has a mask, if the paint uses a custom shader, or if the paint uses a
+    /// destructive blend mode or requires a disabled feature.
     #[track_caller]
     pub fn fill(&mut self, draw: FillDraw<'_>) {
         assert!(draw.mask.is_none(), "Vello GPU doesn't support masks");
@@ -354,8 +358,8 @@ impl Scene {
     ///
     /// # Panics
     ///
-    /// Panics if the draw has a mask, or if the paint uses a destructive blend mode or requires a
-    /// disabled feature.
+    /// Panics if the draw has a mask, if the paint uses a custom shader, or if the paint uses a
+    /// destructive blend mode or requires a disabled feature.
     #[track_caller]
     pub fn stroke(&mut self, draw: StrokeDraw<'_>) {
         assert!(draw.mask.is_none(), "Vello GPU doesn't support masks");
@@ -651,7 +655,8 @@ impl Scene {
     ///
     /// # Panics
     ///
-    /// Panics if the paint uses a destructive blend mode or requires a disabled feature.
+    /// Panics if the paint uses a custom shader, a destructive blend mode, or requires a disabled
+    /// feature.
     #[cfg(feature = "text")]
     #[track_caller]
     pub fn glyph_run<'a>(

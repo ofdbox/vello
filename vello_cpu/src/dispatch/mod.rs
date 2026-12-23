@@ -8,6 +8,8 @@ pub(crate) mod single_threaded;
 use crate::RasterizerSettings;
 use crate::kurbo::{Affine, BezPath, Rect, Stroke};
 use crate::peniko::{BlendMode, Fill};
+use crate::shader::CustomShader;
+use alloc::sync::Arc;
 use core::fmt::Debug;
 use vello_common::encode::EncodedPaint;
 use vello_common::filter::FilterData;
@@ -76,6 +78,7 @@ pub(crate) trait Dispatcher: Debug + Send {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     );
     fn is_multi_threaded(&self) -> bool;
     fn root_transform(&self) -> Affine;

@@ -585,6 +585,7 @@ impl<'a, 'b, Glyphs: Iterator<Item = Glyph> + Clone> GlyphRunRenderer<'a, 'b, Gl
             && style == Style::Fill
             // We use image tinting to color cached glyphs, which is not 
             // supported for complex paints.
+            && paint.custom.is_none()
             && matches!(paint.brush, BrushRef::Solid(_));
 
         let context_color = crate::renderer::context_color(paint);

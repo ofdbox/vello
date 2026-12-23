@@ -3,11 +3,13 @@
 
 use crate::fine::{NoOpImageResolver, default_blend};
 use criterion::{Bencher, Criterion};
+use std::sync::Arc;
 use vello_common::color::palette::css::ROYAL_BLUE;
 use vello_common::encode::EncodedPaint;
 use vello_common::fearless_simd::Simd;
 use vello_common::paint::{PaintHandle, PremulColor};
 use vello_common::peniko::BlendMode;
+use vello_cpu::CustomShader;
 use vello_cpu::fine::{Fine, FineKernel, FineResources, PaintFillAttrs};
 use vello_cpu::span::{Span, TileAlignedSpan};
 use vello_dev_macros::vello_bench;
@@ -24,7 +26,7 @@ pub fn opaque_short<S: Simd, N: FineKernel<S>>(b: &mut Bencher<'_>, fine: &mut F
     let paint = PaintHandle::Solid(PremulColor::from_alpha_color(ROYAL_BLUE));
     let width = 32;
 
-    fill_single(&paint, &[], width, b, default_blend(), fine);
+    fill_single(&paint, &[], width, b, default_blend(), fine, &[]);
 }
 
 #[vello_bench]
@@ -32,7 +34,7 @@ pub fn opaque_long<S: Simd, N: FineKernel<S>>(b: &mut Bencher<'_>, fine: &mut Fi
     let paint = PaintHandle::Solid(PremulColor::from_alpha_color(ROYAL_BLUE));
     let width = 256;
 
-    fill_single(&paint, &[], width, b, default_blend(), fine);
+    fill_single(&paint, &[], width, b, default_blend(), fine, &[]);
 }
 
 #[vello_bench]
@@ -40,7 +42,7 @@ pub fn transparent_short<S: Simd, N: FineKernel<S>>(b: &mut Bencher<'_>, fine: &
     let paint = PaintHandle::Solid(PremulColor::from_alpha_color(ROYAL_BLUE.with_alpha(0.3)));
     let width = 32;
 
-    fill_single(&paint, &[], width, b, default_blend(), fine);
+    fill_single(&paint, &[], width, b, default_blend(), fine, &[]);
 }
 
 #[vello_bench]
@@ -48,7 +50,7 @@ pub fn transparent_long<S: Simd, N: FineKernel<S>>(b: &mut Bencher<'_>, fine: &m
     let paint = PaintHandle::Solid(PremulColor::from_alpha_color(ROYAL_BLUE.with_alpha(0.3)));
     let width = 256;
 
-    fill_single(&paint, &[], width, b, default_blend(), fine);
+    fill_single(&paint, &[], width, b, default_blend(), fine, &[]);
 }
 
 pub(crate) fn fill_single<S: Simd, N: FineKernel<S>>(
@@ -58,6 +60,7 @@ pub(crate) fn fill_single<S: Simd, N: FineKernel<S>>(
     b: &mut Bencher<'_>,
     blend_mode: BlendMode,
     fine: &mut Fine<S, N>,
+    custom_paints: &[Option<Arc<dyn CustomShader>>],
 ) {
     let attrs = PaintFillAttrs {
         paint: paint.clone(),
@@ -77,6 +80,7 @@ pub(crate) fn fill_single<S: Simd, N: FineKernel<S>>(
                 encoded_paints,
                 filter_paints: &[],
                 image_resolver: &NoOpImageResolver,
+                custom_paints,
             },
             None,
         );

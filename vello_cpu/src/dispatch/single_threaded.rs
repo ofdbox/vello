@@ -11,6 +11,8 @@ use crate::kurbo::{Affine, BezPath, Rect, Stroke};
 use crate::peniko::{BlendMode, Fill};
 use crate::record::RecordedFill;
 use crate::region::Regions;
+use crate::shader::CustomShader;
+use alloc::sync::Arc;
 use core::cell::RefCell;
 use vello_common::TargetInit;
 use vello_common::color::AlphaColor;
@@ -70,10 +72,11 @@ impl SingleThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         use crate::fine::F32Kernel;
         use vello_common::fearless_simd::dispatch;
-        dispatch!(self.level, simd => self.rasterize_with::<_, F32Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver));
+        dispatch!(self.level, simd => self.rasterize_with::<_, F32Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver, custom_paints));
     }
 
     /// Rasterizes the scene using u8 precision (fast).
@@ -89,10 +92,11 @@ impl SingleThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         use crate::fine::U8Kernel;
         use vello_common::fearless_simd::dispatch;
-        dispatch!(self.level, simd => self.rasterize_with::<_, U8Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver));
+        dispatch!(self.level, simd => self.rasterize_with::<_, U8Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver, custom_paints));
     }
 
     // Note: We purposefully don't add `vectorize` to each of these helpers,
@@ -106,8 +110,14 @@ impl SingleThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
-        let filters = self.rasterize_filter_layers::<S, F>(simd, encoded_paints, image_resolver);
+        let filters = self.rasterize_filter_layers::<S, F>(
+            simd,
+            encoded_paints,
+            image_resolver,
+            custom_paints,
+        );
         let target_init = settings.target_init.map(PremulColor::from_alpha_color);
         let params = FineRenderParams {
             scene_size: (scene_width, scene_height),
@@ -125,6 +135,7 @@ impl SingleThreadedDispatcher {
             self.recorder.root_is_blend_target,
             encoded_paints,
             image_resolver,
+            custom_paints,
         );
     }
 
@@ -140,6 +151,7 @@ impl SingleThreadedDispatcher {
         root_is_blend_target: bool,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         let mut bucketer = self.bucketer.borrow_mut();
         bucketer.reset(viewport);
@@ -158,6 +170,7 @@ impl SingleThreadedDispatcher {
             encoded_paints,
             filter_paints: &bucketer.filter_paints,
             image_resolver,
+            custom_paints,
         };
         let mut regions = Regions::new(
             &mut target,
@@ -230,6 +243,7 @@ impl SingleThreadedDispatcher {
         simd: S,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) -> FilterContext {
         // TODO: Reuse across frames so that pixmaps can be reused.
         let mut filter_ctx = FilterContext::new(self.recorder.layers.len());
@@ -271,6 +285,7 @@ impl SingleThreadedDispatcher {
                 false,
                 encoded_paints,
                 image_resolver,
+                custom_paints,
             );
 
             F::filter_layer(
@@ -417,6 +432,7 @@ impl Dispatcher for SingleThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         // If only the u8 pipeline is enabled, then use it.
         #[cfg(all(feature = "u8_pipeline", not(feature = "f32_pipeline")))]
@@ -428,6 +444,7 @@ impl Dispatcher for SingleThreadedDispatcher {
                 settings,
                 encoded_paints,
                 image_resolver,
+                custom_paints,
             );
         }
 
@@ -441,6 +458,7 @@ impl Dispatcher for SingleThreadedDispatcher {
                 settings,
                 encoded_paints,
                 image_resolver,
+                custom_paints,
             );
         }
 
@@ -456,6 +474,7 @@ impl Dispatcher for SingleThreadedDispatcher {
                     settings,
                     encoded_paints,
                     image_resolver,
+                    custom_paints,
                 );
             }
             crate::RenderMode::OptimizeQuality => {
@@ -467,6 +486,7 @@ impl Dispatcher for SingleThreadedDispatcher {
                     settings,
                     encoded_paints,
                     image_resolver,
+                    custom_paints,
                 );
             }
         }
@@ -482,6 +502,7 @@ impl Dispatcher for SingleThreadedDispatcher {
                 settings,
                 encoded_paints,
                 image_resolver,
+                custom_paints,
             );
         }
     }

@@ -14,6 +14,7 @@ This release has an [MSRV][] of 1.89.
 
 ### Added
 
+- `paint::CustomPaint` as an opaque custom shader paint handle on `Paint` and `PaintRef`, with `EncodedPaint::Custom` and `encode_custom_paint` encoding support.
 - `Paint`, `PaintRef`, `BrushRef`, `ImageBrush`, `ImageBrushRef`, `BlurredRoundedRect` and the `draw` module with `FillDraw`, `StrokeDraw`, `BlurredRoundedRectDraw`, `Clip`, `Layer`, `DrawShape` and `MaskRef`, which describe drawing operations for the stateless scene APIs. Draws borrow their paint as a `PaintRef`, so gradients and images are not cloned. ([#2121][] by [@LaurenzV][])
 - `MaskRef::with_offset`, which places a mask at an offset, so that it can cover only part of the target, and `OwnedMask`, the owned counterpart of `MaskRef`. `Mask::data` returns the values of a mask. ([#2068][] by [@yhay81][])
 - `blurred_rounded_rect::painted_rect`, the area a blurred rounded rectangle is painted in. ([#2062][] by [@YevheniiKotyrlo][])

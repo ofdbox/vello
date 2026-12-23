@@ -21,9 +21,11 @@ pub(crate) use crate::fine::common::gradient::radial::SimdRadialKind;
 pub(crate) use crate::fine::common::gradient::sweep::SimdSweepKind;
 use crate::fine::common::image::{FilteredImagePainter, NNImagePainter, PlainNNImagePainter};
 use crate::fine::common::rounded_blurred_rect::BlurredRoundedRectFiller;
+use crate::fine::common::shader::CustomShaderPainter;
 use crate::peniko::{BlendMode, ImageQuality};
 use crate::region::Region;
 use crate::util::EncodedImageExt;
+use alloc::sync::Arc;
 use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Debug;
@@ -1105,6 +1107,22 @@ impl<S: Simd, T: FineKernel<S>> Fine<S, T> {
                     }
                 }
             }
+            EncodedPaint::Custom(custom) => {
+                let shader = resources
+                    .custom_paints
+                    .get(custom.paint.id() as usize)
+                    .and_then(|entry| entry.as_deref())
+                    .unwrap_or_else(|| {
+                        panic!(
+                            "custom shader paint {} is not registered in the renderer's Resources",
+                            custom.paint.id()
+                        )
+                    });
+                fill_complex_paint!(
+                    custom.may_have_transparency,
+                    CustomShaderPainter::new(shader, custom.transform, sampler_x, sampler_y)
+                );
+            }
             EncodedPaint::Image(image) => {
                 let pixmap = match &image.source {
                     ImageSource::Pixmap(pixmap) => pixmap.clone(),
@@ -1186,6 +1204,7 @@ pub struct FineResources<'a> {
     pub encoded_paints: &'a [EncodedPaint],
     pub filter_paints: &'a [EncodedPaint],
     pub image_resolver: &'a dyn ImageResolver,
+    pub custom_paints: &'a [Option<Arc<dyn crate::CustomShader>>],
 }
 
 impl Debug for FineResources<'_> {

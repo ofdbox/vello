@@ -200,5 +200,5 @@ fn base<S: Simd, T: FineKernel<S>>(
     let paint = PaintHandle::Solid(PremulColor::from_alpha_color(ROYAL_BLUE));
     let width = BENCH_WIDTH;
 
-    fill_single(&paint, &[], width, b, blend_mode, fine);
+    fill_single(&paint, &[], width, b, blend_mode, fine, &[]);
 }

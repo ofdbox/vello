@@ -7,6 +7,7 @@ use crate::RenderMode;
 use crate::dispatch::Dispatcher;
 #[cfg(feature = "multithreading")]
 use crate::dispatch::multi_threaded::MultiThreadedDispatcher;
+use crate::shader::{CustomPaintRegistry, CustomShader};
 #[cfg(feature = "text")]
 use crate::text::{GlyphAtlasResources, GlyphRunBuilder};
 #[cfg(feature = "text")]
@@ -22,12 +23,12 @@ use hashbrown::HashMap;
 use vello_common::blurred_rounded_rect::painted_rect;
 use vello_common::color::{AlphaColor, Srgb};
 use vello_common::draw::{BlurredRoundedRectDraw, Clip, DrawShape, FillDraw, Layer, StrokeDraw};
-use vello_common::encode::{EncodedPaint, encode_gradient, encode_image};
+use vello_common::encode::{EncodedPaint, encode_custom_paint, encode_gradient, encode_image};
 use vello_common::fearless_simd::Level;
 use vello_common::filter::FilterData;
 use vello_common::kurbo::{Affine, BezPath, Rect};
 use vello_common::mask::OwnedMask;
-use vello_common::paint::{BrushRef, ImageId, ImageResolver, PaintHandle, PaintRef};
+use vello_common::paint::{BrushRef, CustomPaint, ImageId, ImageResolver, PaintHandle, PaintRef};
 use vello_common::peniko::Fill;
 use vello_common::pixmap::{Pixmap, PixmapMut};
 use vello_common::reset::ResetOptions;
@@ -46,6 +47,7 @@ pub struct Resources {
     pub(crate) glyph_resources: Option<GlyphAtlasResources>,
     #[cfg(feature = "text")]
     pub(crate) memory_settings: MemorySettings,
+    pub(crate) custom_paints: CustomPaintRegistry,
 }
 
 /// Settings controlling how much memory the [`Resources`] use.
@@ -62,6 +64,30 @@ impl Resources {
     /// Create a new set of renderer resources.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Register a custom per-pixel shader and return a paint handle for it.
+    ///
+    /// The handle remains valid until [`Self::unregister_custom_paint`] is called or the resources
+    /// are dropped. Custom paints must be registered before rendering a scene that uses them.
+    pub fn register_custom_paint(&mut self, shader: impl CustomShader + 'static) -> CustomPaint {
+        self.register_custom_paint_shared(Arc::new(shader))
+    }
+
+    /// Register a shared custom shader and return a paint handle for it.
+    ///
+    /// This is the shared-handle counterpart of [`Self::register_custom_paint`], useful when the
+    /// caller keeps the shader for parameter updates or evaluation diagnostics.
+    pub fn register_custom_paint_shared(&mut self, shader: Arc<dyn CustomShader>) -> CustomPaint {
+        self.custom_paints.register(shader)
+    }
+
+    /// Unregister a custom shader, releasing its resources.
+    ///
+    /// Returns `true` if the handle referred to a registered shader. Rendering a custom paint
+    /// whose shader has been unregistered panics.
+    pub fn unregister_custom_paint(&mut self, paint: CustomPaint) -> bool {
+        self.custom_paints.unregister(paint)
     }
 
     /// Create a new set of renderer resources whose glyph hinting cache uses `config`.
@@ -232,6 +258,9 @@ impl RenderContext {
 
     fn encode_paint(&mut self, paint: PaintRef<'_>, path_transform: Affine) -> Option<PaintHandle> {
         let transform = path_transform * paint.transform;
+        if let Some(custom) = paint.custom {
+            return encode_custom_paint(custom, &mut self.encoded_paints, transform);
+        }
         match paint.brush {
             BrushRef::Solid(s) => Some(s.into()),
             BrushRef::Gradient(g) => {
@@ -591,6 +620,7 @@ impl RenderContext {
             settings,
             &self.encoded_paints,
             &resources.image_registry,
+            resources.custom_paints.entries(),
         );
         // TODO: We need to figure something out here API-wise. At the moment, the user can
         // theoretically rasterize the same `RenderContext` multiple times without resetting in-between.

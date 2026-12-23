@@ -226,6 +226,14 @@ impl PremulColor {
         }
     }
 
+    /// Create a new premultiplied color from premultiplied sRGB components.
+    ///
+    /// Components are expected in the range `0.0..=1.0`. This is intended for shader
+    /// implementations that compute colors directly instead of starting from an [`AlphaColor`].
+    pub fn from_premul_components(components: [f32; 4]) -> Self {
+        Self::from_premul_color(peniko::color::PremulColor::new(components))
+    }
+
     /// Return the color as a premultiplied RGBA8 color.
     pub fn as_premul_rgba8(&self) -> PremulRgba8 {
         self.premul_u8
@@ -304,11 +312,55 @@ impl From<ImageBrush> for Brush {
 /// A kind of paint that can be used for filling and stroking shapes.
 pub type Brush = peniko::Brush<ImageBrush, Gradient>;
 
+/// An opaque handle to a custom shader paint registered with a renderer.
+///
+/// The handle only has meaning for the renderer resource set that produced it. Registering a
+/// custom shader returns a handle; passing that handle in a [`Paint`] or [`PaintRef`] makes the
+/// renderer resolve the shader at rasterization time.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct CustomPaint {
+    id: u32,
+    may_have_transparency: bool,
+}
+
+impl CustomPaint {
+    /// Create a handle for a custom shader registered under `id`.
+    ///
+    /// Renderers normally create handles themselves when registering a shader; this constructor
+    /// exists so that backend and low-level APIs can construct handles for their own resource
+    /// tables.
+    pub fn new(id: u32) -> Self {
+        Self {
+            id,
+            may_have_transparency: true,
+        }
+    }
+
+    /// Set whether the custom shader may produce non-opaque pixels.
+    #[must_use]
+    pub fn with_may_have_transparency(mut self, may_have_transparency: bool) -> Self {
+        self.may_have_transparency = may_have_transparency;
+        self
+    }
+
+    /// Return the opaque identifier of this handle.
+    pub fn id(self) -> u32 {
+        self.id
+    }
+
+    /// Return whether the custom shader may produce non-opaque pixels.
+    pub fn may_have_transparency(self) -> bool {
+        self.may_have_transparency
+    }
+}
+
 /// How to paint a filled or stroked shape.
 #[derive(Debug, Clone)]
 pub struct Paint {
     /// The color, gradient or image to paint with.
     pub brush: Brush,
+    /// An optional custom shader paint that overrides `brush` while present.
+    pub custom: Option<CustomPaint>,
     /// The transform of the brush relative to the shape, applied before the transform of the shape.
     pub transform: Affine,
     /// The blend mode used to composite the shape.
@@ -320,6 +372,17 @@ impl Paint {
     pub fn new(brush: impl Into<Brush>) -> Self {
         Self {
             brush: brush.into(),
+            custom: None,
+            transform: Affine::IDENTITY,
+            blend_mode: BlendMode::default(),
+        }
+    }
+
+    /// Create a paint from a custom per-pixel shader handle.
+    pub fn new_custom(custom: CustomPaint) -> Self {
+        Self {
+            brush: Brush::Solid(peniko::color::palette::css::BLACK),
+            custom: Some(custom),
             transform: Affine::IDENTITY,
             blend_mode: BlendMode::default(),
         }
@@ -351,6 +414,13 @@ impl Paint {
     #[must_use]
     pub fn with_blend_mode(mut self, blend_mode: BlendMode) -> Self {
         self.blend_mode = blend_mode;
+        self
+    }
+
+    /// Set the custom shader paint, overriding the brush.
+    #[must_use]
+    pub fn with_custom_paint(mut self, custom: CustomPaint) -> Self {
+        self.custom = Some(custom);
         self
     }
 }
@@ -403,6 +473,12 @@ impl From<Brush> for Paint {
     }
 }
 
+impl From<CustomPaint> for Paint {
+    fn from(custom: CustomPaint) -> Self {
+        Self::new_custom(custom)
+    }
+}
+
 /// A borrowed [`ImageBrush`].
 #[derive(Debug, Clone, Copy)]
 pub struct ImageBrushRef<'a> {
@@ -435,6 +511,8 @@ pub type BrushRef<'a> = peniko::Brush<ImageBrushRef<'a>, &'a Gradient>;
 pub struct PaintRef<'a> {
     /// The color, gradient or image to paint with.
     pub brush: BrushRef<'a>,
+    /// An optional custom shader paint that overrides `brush` while present.
+    pub custom: Option<CustomPaint>,
     /// The transform of the brush relative to the shape, applied before the transform of the shape.
     pub transform: Affine,
     /// The blend mode used to composite the shape.
@@ -446,6 +524,17 @@ impl<'a> PaintRef<'a> {
     pub fn new(brush: BrushRef<'a>) -> Self {
         Self {
             brush,
+            custom: None,
+            transform: Affine::IDENTITY,
+            blend_mode: BlendMode::default(),
+        }
+    }
+
+    /// Create a paint from a custom per-pixel shader handle.
+    pub fn new_custom(custom: CustomPaint) -> Self {
+        Self {
+            brush: BrushRef::Solid(peniko::color::palette::css::BLACK),
+            custom: Some(custom),
             transform: Affine::IDENTITY,
             blend_mode: BlendMode::default(),
         }
@@ -536,16 +625,30 @@ impl<'a> From<&'a Brush> for PaintRef<'a> {
     }
 }
 
+impl From<CustomPaint> for PaintRef<'_> {
+    fn from(custom: CustomPaint) -> Self {
+        Self::new_custom(custom)
+    }
+}
+
 impl<'a> From<&'a Paint> for PaintRef<'a> {
     fn from(paint: &'a Paint) -> Self {
-        Self::from(&paint.brush)
-            .with_transform(paint.transform)
-            .with_blend_mode(paint.blend_mode)
+        let brush = match &paint.brush {
+            Brush::Solid(color) => BrushRef::Solid(*color),
+            Brush::Gradient(gradient) => BrushRef::Gradient(gradient),
+            Brush::Image(image) => BrushRef::Image(image.into()),
+        };
+        Self {
+            brush,
+            custom: paint.custom,
+            transform: paint.transform,
+            blend_mode: paint.blend_mode,
+        }
     }
 }
 
 impl From<PaintRef<'_>> for Paint {
-    /// Clones the gradient or image of `paint`.
+    /// Clones the gradient, image, or custom shader of `paint`.
     fn from(paint: PaintRef<'_>) -> Self {
         let brush = match paint.brush {
             BrushRef::Solid(color) => Brush::Solid(color),
@@ -555,9 +658,12 @@ impl From<PaintRef<'_>> for Paint {
                 tint: image.tint,
             }),
         };
-        Self::new(brush)
-            .with_transform(paint.transform)
-            .with_blend_mode(paint.blend_mode)
+        Self {
+            brush,
+            custom: paint.custom,
+            transform: paint.transform,
+            blend_mode: paint.blend_mode,
+        }
     }
 }
 

@@ -171,6 +171,7 @@ mod coarse;
 mod dispatch;
 mod filter;
 mod record;
+mod shader;
 #[cfg(feature = "text")]
 mod text;
 #[cfg(all(feature = "text", feature = "std", debug_assertions, not(doc)))]
@@ -189,6 +190,7 @@ pub use render::MemorySettings;
 pub use render::{
     PixelFormat, RasterizerSettings, RenderContext, RenderSettings, Resources, TargetInit,
 };
+pub use shader::CustomShader;
 // Note: The first one is not something that should be
 // exposed, but is currently needed by vello_tests.
 #[cfg(feature = "text")]

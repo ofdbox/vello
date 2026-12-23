@@ -13,6 +13,7 @@ use crate::kurbo::{Affine, BezPath, PathEl, Rect, Stroke};
 use crate::peniko::{BlendMode, Fill};
 use crate::record::RecordedFill;
 use crate::region::Regions;
+use crate::shader::CustomShader;
 use alloc::boxed::Box;
 use alloc::sync::Arc;
 use alloc::vec;
@@ -168,9 +169,10 @@ impl MultiThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         use crate::fine::F32Kernel;
-        dispatch!(self.level, simd => self.rasterize_with::<_, F32Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver));
+        dispatch!(self.level, simd => self.rasterize_with::<_, F32Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver, custom_paints));
     }
 
     #[cfg(feature = "u8_pipeline")]
@@ -182,9 +184,10 @@ impl MultiThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         use crate::fine::U8Kernel;
-        dispatch!(self.level, simd => self.rasterize_with::<_, U8Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver));
+        dispatch!(self.level, simd => self.rasterize_with::<_, U8Kernel>(simd, target, scene_width, scene_height, settings, encoded_paints, image_resolver, custom_paints));
     }
 
     fn init(&mut self) {
@@ -394,6 +397,7 @@ impl MultiThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         let mut bucketer = self.bucketer.lock().unwrap();
         let filters = FilterContext::new(0);
@@ -416,6 +420,7 @@ impl MultiThreadedDispatcher {
                 encoded_paints,
                 filter_paints: &bucketer.filter_paints,
                 image_resolver,
+                custom_paints,
             };
             let params = FineRenderParams {
                 scene_size: (scene_width, scene_height),
@@ -626,6 +631,7 @@ impl Dispatcher for MultiThreadedDispatcher {
         settings: RasterizerSettings,
         encoded_paints: &[EncodedPaint],
         image_resolver: &dyn ImageResolver,
+        custom_paints: &[Option<Arc<dyn CustomShader>>],
     ) {
         assert!(self.flushed, "attempted to rasterize before flushing");
 
@@ -639,6 +645,7 @@ impl Dispatcher for MultiThreadedDispatcher {
                 settings,
                 encoded_paints,
                 image_resolver,
+                custom_paints,
             );
         }
         // Only f32 pipeline enabled
@@ -651,6 +658,7 @@ impl Dispatcher for MultiThreadedDispatcher {
                 settings,
                 encoded_paints,
                 image_resolver,
+                custom_paints,
             );
         }
 
@@ -665,6 +673,7 @@ impl Dispatcher for MultiThreadedDispatcher {
                     settings,
                     encoded_paints,
                     image_resolver,
+                    custom_paints,
                 );
             }
             crate::RenderMode::OptimizeQuality => {
@@ -675,6 +684,7 @@ impl Dispatcher for MultiThreadedDispatcher {
                     settings,
                     encoded_paints,
                     image_resolver,
+                    custom_paints,
                 );
             }
         }

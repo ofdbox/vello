@@ -249,6 +249,9 @@ impl<'a> PaintResolver<'a> {
                         (paint_type, None)
                     }
                     EncodedPaint::BlurredRoundedRect(_) => (PAINT_TYPE_BLURRED_ROUNDED_RECT, None),
+                    EncodedPaint::Custom(_) => {
+                        unreachable!("custom shader paints are rejected by Scene::encode_paint")
+                    }
                 };
 
                 debug_assert!(

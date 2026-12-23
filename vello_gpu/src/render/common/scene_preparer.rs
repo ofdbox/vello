@@ -168,6 +168,9 @@ impl ScenePreparer {
                 EncodedPaint::BlurredRoundedRect(blurred_rect) => {
                     encode_blurred_rounded_rect_paint(blurred_rect)
                 }
+                EncodedPaint::Custom(_) => {
+                    unreachable!("custom shader paints are rejected by Scene::encode_paint")
+                }
             };
 
             current_idx += gpu_paint.size_texels();

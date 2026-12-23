@@ -76,3 +76,7 @@ required-features = ["png", "std"]
 [[example]]
 name = "paints"
 required-features = ["png", "std"]
+
+[[example]]
+name = "custom_shader"
+required-features = ["png", "std"]

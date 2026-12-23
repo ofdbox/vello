@@ -111,8 +111,8 @@ pub mod reexports {
         pub use crate::geometry;
         pub use crate::mask::Mask;
         pub use crate::paint::{
-            Brush, BrushRef, Image, ImageBrush, ImageBrushRef, ImageSource, Paint, PaintRef,
-            TextureRegion, Tint, TintMode,
+            Brush, BrushRef, CustomPaint, Image, ImageBrush, ImageBrushRef, ImageSource, Paint,
+            PaintRef, PremulColor, TextureRegion, Tint, TintMode,
         };
         pub use crate::pixmap::{PixelMetadata, Pixels, Pixmap};
         pub use crate::reset::ResetOptions;

@@ -85,6 +85,7 @@ fn strip_single<S: Simd, N: FineKernel<S>>(
                 encoded_paints,
                 filter_paints: &[],
                 image_resolver: &NoOpImageResolver,
+                custom_paints: &[],
             },
             Some(&alphas),
         );

@@ -7,6 +7,7 @@ mod gradient;
 mod image;
 mod pack;
 mod rounded_blurred_rect;
+mod shader;
 mod strip;
 
 pub use blend::*;
@@ -15,6 +16,7 @@ pub use gradient::*;
 pub use image::*;
 pub use pack::*;
 pub use rounded_blurred_rect::*;
+pub use shader::*;
 use std::sync::Arc;
 pub use strip::*;
 use vello_common::paint::{ImageId, ImageResolver};

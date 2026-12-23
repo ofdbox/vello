@@ -45,5 +45,5 @@ fn base<S: Simd, N: FineKernel<S>>(b: &mut Bencher<'_>, fine: &mut Fine<S, N>, t
     let paint = rect
         .encode_into(&mut paints, transform, false)
         .expect("bench paint transform is invertible");
-    fill_single(&paint, &paints, BENCH_WIDTH, b, default_blend(), fine);
+    fill_single(&paint, &paints, BENCH_WIDTH, b, default_blend(), fine, &[]);
 }

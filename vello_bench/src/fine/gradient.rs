@@ -320,7 +320,7 @@ fn gradient_base<S: Simd, N: FineKernel<S>>(
 
     let paint = encode_gradient(&grad, &mut paints, Affine::IDENTITY)
         .expect("identity paint transform is invertible");
-    fill_single(&paint, &paints, BENCH_WIDTH, b, default_blend(), fine);
+    fill_single(&paint, &paints, BENCH_WIDTH, b, default_blend(), fine, &[]);
 }
 
 fn stops_blue_green_red_yellow_opaque() -> ColorStops {

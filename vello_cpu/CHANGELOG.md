@@ -14,6 +14,7 @@ This release has an [MSRV][] of 1.89.
 
 ### Added
 
+- `CustomShader` and `Resources::register_custom_paint` for user-provided per-pixel shader paints. A registered `CustomPaint` handle can be used with `Paint::new_custom` in `FillDraw`, `StrokeDraw`, and `glyph_run` for fills, strokes, and glyph rendering with transforms, clipping, layers, and masks.
 - `Resources::with_memory_settings`, `MemorySettings` and re-exports of `AtlasConfig` and `AllocationStrategy`, which set the page size and page count of the glyph atlas, matching `MemorySettings::glyph_atlas_config` in Vello GPU. Previously, each page was always 4096×4096. ([#2138][] by [@grebmeg][])
 - Masks that cover only part of the target, placed with `MaskRef::with_offset`. Nothing of the masked content is painted outside of the mask. ([#2068][] by [@yhay81][])
 

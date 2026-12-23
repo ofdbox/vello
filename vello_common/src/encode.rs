@@ -9,7 +9,7 @@ use crate::color::{ColorSpaceTag, HueDirection, Srgb, gradient};
 use crate::kurbo::{Affine, Point, Vec2};
 use crate::math::{FloatExt, compute_erf7};
 use crate::paint::{
-    ImageBrushRef, ImageSource, IndexedPaint, PaintHandle, PremulColor, Tint, TintMode,
+    CustomPaint, ImageBrushRef, ImageSource, IndexedPaint, PaintHandle, PremulColor, Tint, TintMode,
 };
 use crate::peniko::{ColorStop, ColorStops, Extend, Gradient, GradientKind, ImageQuality};
 use crate::util::f32_to_u8;
@@ -520,6 +520,25 @@ pub fn encode_image(
     Some(PaintHandle::Indexed(IndexedPaint::new(idx)))
 }
 
+/// Encode a custom shader paint handle into `paints`.
+///
+/// Returns `None` if `transform` is not invertible, in which case the draw should be skipped.
+pub fn encode_custom_paint(
+    paint: CustomPaint,
+    paints: &mut Vec<EncodedPaint>,
+    transform: Affine,
+) -> Option<PaintHandle> {
+    let inverse_transform = invert_paint_transform(transform)?;
+    let encoded = EncodedCustomPaint {
+        paint,
+        transform: inverse_transform,
+        may_have_transparency: paint.may_have_transparency(),
+    };
+    let idx = paints.len();
+    paints.push(encoded.into());
+    Some(PaintHandle::Indexed(IndexedPaint::new(idx)))
+}
+
 /// An encoded paint.
 #[derive(Debug)]
 pub enum EncodedPaint {
@@ -529,6 +548,8 @@ pub enum EncodedPaint {
     Image(EncodedImage),
     /// A blurred, rounded rectangle.
     BlurredRoundedRect(EncodedBlurredRoundedRectangle),
+    /// A custom per-pixel shader paint.
+    Custom(EncodedCustomPaint),
 }
 
 impl EncodedPaint {
@@ -538,6 +559,7 @@ impl EncodedPaint {
             Self::Gradient(gradient) => gradient.may_have_transparency,
             Self::Image(image) => image.may_have_transparency,
             Self::BlurredRoundedRect(_) => true,
+            Self::Custom(custom) => custom.may_have_transparency,
         }
     }
 }
@@ -562,6 +584,23 @@ impl From<EncodedBlurredRoundedRectangle> for EncodedPaint {
     fn from(value: EncodedBlurredRoundedRectangle) -> Self {
         Self::BlurredRoundedRect(value)
     }
+}
+
+impl From<EncodedCustomPaint> for EncodedPaint {
+    fn from(value: EncodedCustomPaint) -> Self {
+        Self::Custom(value)
+    }
+}
+
+/// An encoded custom shader paint.
+#[derive(Debug)]
+pub struct EncodedCustomPaint {
+    /// The opaque custom shader handle.
+    pub paint: CustomPaint,
+    /// Transform from scene pixel coordinates to paint-local coordinates.
+    pub transform: Affine,
+    /// Whether the shader may produce non-opaque pixels.
+    pub may_have_transparency: bool,
 }
 
 /// An encoded image.
@@ -1204,13 +1243,15 @@ pub fn invert_paint_transform(transform: Affine) -> Option<Affine> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EncodedPaint, Gradient, encode_gradient, encode_image};
+    use super::{EncodedPaint, Gradient, encode_custom_paint, encode_gradient, encode_image};
     use crate::TextureId;
     use crate::blurred_rounded_rect::BlurredRoundedRect;
     use crate::color::DynamicColor;
     use crate::color::palette::css::{BLACK, BLUE, GREEN};
     use crate::kurbo::{Affine, Point, Rect};
-    use crate::paint::{Image, ImageBrushRef, ImageSource, TextureRegion, Tint, TintMode};
+    use crate::paint::{
+        CustomPaint, Image, ImageBrushRef, ImageSource, PaintHandle, TextureRegion, Tint, TintMode,
+    };
     use crate::peniko::{ColorStop, ColorStops};
     use alloc::vec;
     use peniko::{
@@ -1616,5 +1657,35 @@ mod tests {
             panic!("expected an image paint");
         };
         assert!(encoded.transform.is_finite(), "inverse must be finite");
+    }
+
+    #[test]
+    fn custom_paint_encodes_inverse_paint_transform_and_hint() {
+        let mut paints = vec![];
+        let transform = Affine::translate((10.0, 20.0)) * Affine::scale(2.0);
+        let custom = CustomPaint::new(7).with_may_have_transparency(false);
+        let paint = encode_custom_paint(custom, &mut paints, transform)
+            .expect("invertible transform should encode");
+        assert!(matches!(paint, PaintHandle::Indexed(_)));
+        assert_eq!(paints.len(), 1);
+        assert!(!paints[0].may_have_transparency());
+
+        let EncodedPaint::Custom(encoded) = &paints[0] else {
+            panic!("expected a custom paint");
+        };
+        assert_eq!(encoded.transform, transform.inverse());
+        assert_eq!(encoded.paint.id(), 7);
+        assert!(!encoded.paint.may_have_transparency());
+    }
+
+    #[test]
+    fn custom_paint_with_singular_transform_encodes_nothing() {
+        let mut paints = vec![];
+        let custom = CustomPaint::new(7);
+        assert_eq!(
+            encode_custom_paint(custom, &mut paints, Affine::new([0.0; 6])),
+            None
+        );
+        assert!(paints.is_empty());
     }
 }
